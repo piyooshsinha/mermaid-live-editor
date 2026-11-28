@@ -89,7 +89,8 @@
     "vite": "^8.0.16",
     "vite-plugin-devtools-json": "^1.0.0",
     "vitest": "^4.1.10",
-    "vitest-dom": "^0.1.1"
+    "vitest-dom": "^0.1.1",
+    "ws": "^8.23.1"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.115.0",
@@ -123,7 +124,9 @@
     "svg-pan-zoom": "3.6.2",
     "svg2pdf.js": "^2.7.0",
     "svg2roughjs": "^3.2.3",
-    "uuid": "14.0.1"
+    "uuid": "14.0.1",
+    "y-websocket": "^3.1.0",
+    "yjs": "^13.6.33"
   },
   "lint-staged": {
     "*.{ts,svelte,js,css,md,json}": [

@@ -16,3 +16,7 @@
 /blob-report/
 /playwright/.cache/
 .playwright-mcp/
+
+# Rust build output
+/server/target
+/server/data
