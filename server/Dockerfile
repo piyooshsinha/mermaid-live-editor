@@ -3,6 +3,11 @@
 
 FROM rust:1.98-bookworm AS server-build
 WORKDIR /build
+# Cap compiler parallelism. The target machine runs dozens of other containers
+# with little headroom, and an unbounded rustc fan-out there exhausted memory
+# and took the host's SSH down with it. Raise on a machine with room to spare.
+ARG CARGO_BUILD_JOBS=2
+ENV CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS}
 # Dependencies first: they change far less often than our source, so this
 # layer stays cached across ordinary code edits.
 COPY server/Cargo.toml server/Cargo.lock ./
@@ -16,8 +21,12 @@ FROM node:24-bookworm-slim AS web-build
 WORKDIR /build
 RUN corepack enable pnpm
 COPY package.json pnpm-lock.yaml ./
-RUN pnpm install --frozen-lockfile
+# --ignore-scripts because postinstall runs `husky install`, which needs a .git
+# directory that is deliberately not in the build context. The one step of
+# postinstall the build actually needs is svelte-kit sync, run explicitly below.
+RUN pnpm install --frozen-lockfile --ignore-scripts
 COPY . .
+RUN pnpm exec svelte-kit sync
 ARG MERMAID_IS_ENABLED_MERMAID_CHART_LINKS=false
 RUN pnpm build
 

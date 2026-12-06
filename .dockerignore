@@ -1,14 +1,14 @@
-**/node_modules
-**/.git
-**/.svelte-kit
-**/dist
-**/docs
-
-**/.github
-**/.husky
-**/.vscode
-
-Dockerfile
-.dockerignore
-docker-compose.yml
-README.md
+# Keep the build context small and reproducible. node_modules and target are
+# rebuilt inside the image; .git is not needed and its absence is why
+# postinstall scripts are skipped in the web build stage.
+.git
+.github
+node_modules
+server/target
+server/data
+docs
+test-results
+playwright-report
+.svelte-kit
+.claude
+*.log

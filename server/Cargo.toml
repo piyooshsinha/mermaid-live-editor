@@ -20,8 +20,12 @@ uuid = { version = "1.29.3", features = ["v4", "serde"] }
 yrs = { version = "0.28.2", features = ["sync"] }
 
 [profile.release]
-# The NUC runs this as a long-lived service; prefer a small, fast binary over
-# fast compiles.
-codegen-units = 1
-lto = true
+# Thin LTO, not fat, and the default codegen-units.
+#
+# This server is I/O bound — it waits on sockets and SQLite, it does not run
+# hot loops — so fat LTO with codegen-units = 1 buys nothing measurable at
+# runtime while costing minutes of build time. On the NUC that difference is
+# the whole deploy: the first attempt with the aggressive profile saturated
+# the machine and took SSH down with it.
+lto = "thin"
 strip = true
