@@ -1,6 +1,8 @@
 export const TID = {
   aiHelpText: 'ai-help-text',
   aiRepairButton: 'ai-repair-button',
+  collabPeers: 'collab-peers',
+  collabTrigger: 'collab-trigger',
   copyMarkdown: 'copy-markdown',
   diagramDocumentationButton: 'diagram-documentation-button',
   downloadPNG: 'download-PNG',

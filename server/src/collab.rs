@@ -11,7 +11,7 @@
 //! what lets someone who joins late receive the whole document instead of only
 //! the edits made after they arrived.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use axum::extract::ws::{Message as WsMessage, WebSocket, WebSocketUpgrade};
@@ -19,13 +19,14 @@ use axum::extract::{Path, State};
 use axum::response::Response;
 use axum::routing::get;
 use axum::Router;
+use futures_util::stream::{SplitSink, SplitStream};
 use futures_util::{SinkExt, StreamExt};
 use tokio::sync::{broadcast, Mutex};
 use yrs::encoding::read::Cursor;
 use yrs::sync::{Awareness, DefaultProtocol, Message, MessageReader, Protocol, SyncMessage};
 use yrs::updates::decoder::DecoderV1;
 use yrs::updates::encoder::{Encode, Encoder, EncoderV1};
-use yrs::{Doc, ReadTxn, StateVector, Transact};
+use yrs::{ClientID, Doc, ReadTxn, StateVector, Transact};
 
 use crate::AppState;
 
@@ -92,16 +93,51 @@ fn encode(message: Message) -> Vec<u8> {
 async fn serve(socket: WebSocket, room: Arc<Room>) -> anyhow::Result<()> {
     let (mut sink, mut stream) = socket.split();
     let mut updates = room.tx.subscribe();
+    // Presence this connection introduced. A tab that closes cleanly sends a
+    // null state of its own, but one that crashes, sleeps or loses the network
+    // sends nothing — without this the room would keep showing a participant
+    // who is no longer there, and the list only ever grows.
+    let mut owned: HashSet<ClientID> = HashSet::new();
 
     // Step 1 of the handshake: offer our state vector so the peer can send
-    // back only what we are missing.
-    let opening = {
+    // back only what we are missing. The presence of everyone already in the
+    // room goes with it: the `y-websocket` client announces itself on connect
+    // but never asks who else is here, so a joiner that is not told arrives
+    // believing it is alone — it would see the diagram but no collaborators,
+    // while they saw it appear.
+    let (opening, presence) = {
         let awareness = room.awareness.lock().await;
         let sv = awareness.doc().transact().state_vector();
-        encode(Message::Sync(SyncMessage::SyncStep1(sv)))
+        let presence = awareness
+            .update()
+            .ok()
+            .filter(|update| !update.clients.is_empty())
+            .map(|update| encode(Message::Awareness(update)));
+        (encode(Message::Sync(SyncMessage::SyncStep1(sv))), presence)
     };
     sink.send(WsMessage::Binary(opening.into())).await?;
+    if let Some(presence) = presence {
+        sink.send(WsMessage::Binary(presence.into())).await?;
+    }
 
+    let outcome = pump(&mut sink, &mut stream, &room, &mut updates, &mut owned).await;
+
+    // Runs whatever ended the session — a clean close, a dropped connection,
+    // or a failed write. Letting `?` inside the loop return straight to the
+    // caller is what left crashed peers in the participant list: the common
+    // case of a session ending is precisely an error on the socket.
+    forget(&room, std::mem::take(&mut owned)).await;
+    outcome
+}
+
+/// Relays between this socket and the room until one end goes away.
+async fn pump(
+    sink: &mut SplitSink<WebSocket, WsMessage>,
+    stream: &mut SplitStream<WebSocket>,
+    room: &Arc<Room>,
+    updates: &mut broadcast::Receiver<Vec<u8>>,
+    owned: &mut HashSet<ClientID>,
+) -> anyhow::Result<()> {
     loop {
         tokio::select! {
             // Someone else's edit, relayed to this client.
@@ -132,7 +168,7 @@ async fn serve(socket: WebSocket, room: Arc<Room>) -> anyhow::Result<()> {
                     // Ping/pong and text frames carry nothing we act on.
                     _ => continue,
                 };
-                handle(&payload, &room, &mut sink).await?;
+                handle(&payload, room, sink, owned).await?;
             }
         }
     }
@@ -140,10 +176,34 @@ async fn serve(socket: WebSocket, room: Arc<Room>) -> anyhow::Result<()> {
     Ok(())
 }
 
+/// Clears the presence a departing connection owned, and tells the room.
+///
+/// `remove_state` keeps the client in the map with a bumped clock and a null
+/// payload, which is exactly the shape of the "this peer left" update the
+/// `y-websocket` clients act on — so the removal has to be broadcast *after*
+/// it is applied, not before.
+async fn forget(room: &Arc<Room>, owned: HashSet<ClientID>) {
+    if owned.is_empty() {
+        return;
+    }
+    let mut awareness = room.awareness.lock().await;
+    for client in &owned {
+        awareness.remove_state(*client);
+    }
+    // Built while the lock is held, broadcast after it is released: the
+    // fan-out must not run with the room's mutex still taken.
+    let update = awareness.update_with_clients(owned).ok();
+    drop(awareness);
+    if let Some(update) = update {
+        let _ = room.tx.send(encode(Message::Awareness(update)));
+    }
+}
+
 async fn handle(
     payload: &[u8],
     room: &Arc<Room>,
-    sink: &mut futures_util::stream::SplitSink<WebSocket, WsMessage>,
+    sink: &mut SplitSink<WebSocket, WsMessage>,
+    owned: &mut HashSet<ClientID>,
 ) -> anyhow::Result<()> {
     let mut decoder = DecoderV1::new(Cursor::new(payload));
     let reader = MessageReader::new(&mut decoder);
@@ -165,6 +225,12 @@ async fn handle(
             message,
             Message::Sync(SyncMessage::Update(_)) | Message::Awareness(_)
         );
+
+        // Note whose presence this socket speaks for, before the protocol
+        // handler consumes the message.
+        if let Message::Awareness(update) = &message {
+            owned.extend(update.clients.keys().copied());
+        }
 
         let reply = {
             let mut awareness = room.awareness.lock().await;

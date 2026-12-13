@@ -8,5 +8,11 @@ export const env = {
   isEnabledMermaidChartLinks: import.meta.env.MERMAID_IS_ENABLED_MERMAID_CHART_LINKS === 'true',
   krokiRendererUrl: import.meta.env.MERMAID_KROKI_RENDERER_URL ?? '',
   privacyPolicyUrl: import.meta.env.MERMAID_PRIVACY_POLICY_URL ?? '',
-  rendererUrl: import.meta.env.MERMAID_RENDERER_URL ?? ''
+  rendererUrl: import.meta.env.MERMAID_RENDERER_URL ?? '',
+  /**
+   * Origin of the Rust backend. Empty means same-origin, which is the
+   * case when that server is also serving this frontend; set it only for
+   * split deployments where the two are on different hosts.
+   */
+  serverUrl: import.meta.env.MERMAID_SERVER_URL ?? ''
 } as const;

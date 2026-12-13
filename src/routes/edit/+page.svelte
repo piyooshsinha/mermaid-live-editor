@@ -6,6 +6,7 @@
   import { openPalette } from '$/commands/palette.svelte';
   import CommandPalette from '$/components/CommandPalette.svelte';
   import Card from '$/components/Card/Card.svelte';
+  import CollabButton from '$/components/Collab/CollabButton.svelte';
   import DiagramDocButton from '$/components/DiagramDocumentationButton.svelte';
   import Editor from '$/components/Editor.svelte';
   import History from '$/components/History/History.svelte';
@@ -128,6 +129,9 @@
     <Toggle bind:pressed={isHistoryOpen} size="sm" title="History" aria-label="History">
       <HistoryIcon />
     </Toggle>
+    <!-- Live co-editing against the project's own server; hides itself when
+         no backend is reachable, as on the static deployment. -->
+    <CollabButton />
     <Share />
     <!-- Saves to the local IndexedDB library instead of handing the diagram
          to mermaid.ai. -->
