@@ -28,6 +28,9 @@ RUN pnpm install --frozen-lockfile --ignore-scripts
 COPY . .
 RUN pnpm exec svelte-kit sync
 ARG MERMAID_IS_ENABLED_MERMAID_CHART_LINKS=false
+# Starting server URL and model for the OpenAI-compatible AI provider.
+ARG MERMAID_AI_BASE_URL=
+ARG MERMAID_AI_MODEL=
 RUN pnpm build
 
 FROM debian:bookworm-slim AS runtime

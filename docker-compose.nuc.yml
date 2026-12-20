@@ -13,6 +13,11 @@ services:
     build:
       context: .
       dockerfile: server/Dockerfile
+      args:
+        # The shared Caddy forwards /aegis/* on this site to the Aegis gateway
+        # and adds the editor's key, so the browser needs neither a key nor CORS.
+        MERMAID_AI_BASE_URL: /aegis/v1
+        MERMAID_AI_MODEL: smart-model
     container_name: mermaid-server
     restart: unless-stopped
     environment:
