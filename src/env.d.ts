@@ -10,6 +10,8 @@ interface ImportMetaEnv {
   readonly MERMAID_PRIVACY_POLICY_URL?: string;
   readonly MERMAID_HIDE_PRIVACY_POLICY?: string;
   readonly MERMAID_AI_PROXY_URL?: string;
+  readonly MERMAID_AI_BASE_URL?: string;
+  readonly MERMAID_AI_MODEL?: string;
   // more env variables...
 }
 

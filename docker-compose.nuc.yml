@@ -1,0 +1,47 @@
+# Deployment onto the NUC, which already runs a shared Caddy on 80/443.
+#
+# This file therefore brings no proxy of its own: the app joins the existing
+# `reverse-proxy_default` network and Caddy reaches it by container name, the
+# same way chiron and authentik are wired. Publishing a host port and binding
+# 80/443 here would collide with the running proxy and take other services
+# down with it.
+#
+#   docker --context nuc compose -f docker-compose.nuc.yml up -d --build
+
+services:
+  mermaid:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+      args:
+        # The shared Caddy forwards /aegis/* on this site to the Aegis gateway
+        # and adds the editor's key, so the browser needs neither a key nor CORS.
+        MERMAID_AI_BASE_URL: /aegis/v1
+        MERMAID_AI_MODEL: smart-model
+    container_name: mermaid-server
+    restart: unless-stopped
+    environment:
+      PORT: 8080
+      DATABASE_URL: sqlite:///app/data/mermaid.db
+      WEB_ROOT: /app/web
+      RUST_LOG: ${RUST_LOG:-info,tower_http=warn}
+    volumes:
+      # The whole persistent state of this deployment.
+      - mermaid-data:/app/data
+    healthcheck:
+      test: ['CMD', '/usr/local/bin/mermaid-server', '--health']
+      interval: 30s
+      timeout: 3s
+      start_period: 15s
+      retries: 3
+    networks:
+      - reverse-proxy
+    # No `ports:` on purpose — nothing should reach this except through Caddy.
+
+networks:
+  reverse-proxy:
+    external: true
+    name: reverse-proxy_default
+
+volumes:
+  mermaid-data:

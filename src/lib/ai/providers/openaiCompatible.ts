@@ -6,6 +6,7 @@
  * and Groq. Only the base URL and key change.
  */
 
+import { env } from '../../util/env';
 import { assertOk, sseJSON, trimSlash } from '../stream';
 import type { AIModel, CompletionRequest, LLMProvider, ProviderCredentials } from '../types';
 import { ProviderError } from '../types';
@@ -36,8 +37,8 @@ const authHeaders = ({ apiKey }: ProviderCredentials): Record<string, string> =>
   apiKey ? { authorization: `Bearer ${apiKey}` } : {};
 
 export const openAICompatibleProvider: LLMProvider = {
-  defaultBaseUrl: 'http://localhost:11434/v1',
-  defaultModels: [],
+  defaultBaseUrl: env.aiBaseUrl || 'http://localhost:11434/v1',
+  defaultModels: env.aiModel ? [{ id: env.aiModel, label: env.aiModel }] : [],
   id: 'openai-compatible',
   label: 'Local / OpenAI-compatible',
 

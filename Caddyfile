@@ -1,0 +1,35 @@
+# TLS for the editor.
+#
+# Caddy obtains a certificate for {$DOMAIN} automatically: Let's Encrypt when
+# the name resolves publicly and ports 80/443 are reachable, otherwise its own
+# internal CA (trust Caddy's root once per client for a LAN-only name). That
+# is the reason for Caddy over nginx here — no certbot, no renewal cron.
+#
+# To receive expiry notices, add a global block above this one:
+#     { email you@example.com }
+# It is omitted by default because an empty value is a config error, not a
+# no-op.
+
+{$DOMAIN} {
+	encode zstd gzip
+
+	# Co-editing holds a WebSocket open for the length of a session.
+	# flush_interval -1 disables response buffering so updates are not
+	# delayed, and the zeroed timeouts stop an idle session being cut.
+	reverse_proxy app:8080 {
+		flush_interval -1
+		transport http {
+			read_timeout 0
+			write_timeout 0
+		}
+	}
+
+	header {
+		# This app renders user-supplied SVG, so sniffing and framing
+		# protections matter more here than on a static site.
+		X-Content-Type-Options nosniff
+		X-Frame-Options SAMEORIGIN
+		Referrer-Policy strict-origin-when-cross-origin
+		-Server
+	}
+}

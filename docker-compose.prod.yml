@@ -1,0 +1,61 @@
+# Production stack for a single machine (the NUC).
+#
+# Caddy terminates TLS and reverse-proxies to the Rust server. Caddy is chosen
+# over nginx purely for the certificates: it obtains and renews them with no
+# cron job and no certbot, and it falls back to its own internal CA when the
+# hostname is not publicly resolvable — so the same file works for
+# mermaid.example.com and for mermaid.home.lan.
+#
+#   Public hostname  -> set DOMAIN to it; Caddy gets a Let's Encrypt cert.
+#   LAN-only         -> set DOMAIN to the internal name; Caddy issues its own
+#                       cert and you trust its root CA once per client.
+#
+# Usage:
+#   DOMAIN=mermaid.example.com docker compose -f docker-compose.prod.yml up -d --build
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: server/Dockerfile
+    restart: unless-stopped
+    environment:
+      # Bound to the compose network only; Caddy is the sole public entrance.
+      PORT: 8080
+      DATABASE_URL: sqlite:///app/data/mermaid.db
+      WEB_ROOT: /app/web
+      RUST_LOG: ${RUST_LOG:-info,tower_http=warn}
+    volumes:
+      # The entire persistent state of the deployment is this one directory.
+      - mermaid-data:/app/data
+    healthcheck:
+      test: ['CMD', '/usr/local/bin/mermaid-server', '--health']
+      interval: 30s
+      timeout: 3s
+      start_period: 10s
+      retries: 3
+    expose:
+      - '8080'
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - '80:80'
+      - '443:443'
+    environment:
+      DOMAIN: ${DOMAIN:?set DOMAIN to the hostname this is served on}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Certificates persist here; losing this volume means re-issuing them,
+      # and Let's Encrypt rate-limits that.
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      app:
+        condition: service_healthy
+
+volumes:
+  mermaid-data:
+  caddy-data:
+  caddy-config:
